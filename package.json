@@ -1,0 +1,17 @@
+{
+  "name": "assistencia-tecnica-api",
+  "version": "1.4.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --env-file=.env --watch index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.4.0",
+    "swagger-ui-express": "^5.0.1"
+  }
+}
