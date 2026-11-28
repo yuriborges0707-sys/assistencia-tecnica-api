@@ -1,4 +1,5 @@
 const express = require('express');
+const { mesmoNome } = require('../utils/usuario');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Usuario = require('../models/Usuario');
@@ -36,6 +37,11 @@ router.post('/login', async (req, res, next) => {
     const usuario = await Usuario.findOne({ email }).select('+senha');
     const ok = usuario && await bcrypt.compare(senha, usuario.senha);
     if (!ok) return res.status(401).json({ erro: 'E-mail ou senha inválidos' });
+    
+        // Atendente também precisa informar o nome completo cadastrado
+    if (usuario.perfil === 'atendente' && !mesmoNome(req.body.nome, usuario.nome)) {
+      return res.status(401).json({ erro: 'Atendente deve informar o nome completo cadastrado' });
+    }
 
     const token = jwt.sign({ id: usuario._id }, JWT_SECRET, { expiresIn: '24h' });
     res.json({ token, usuario: { id: usuario._id, nome: usuario.nome, perfil: usuario.perfil } });

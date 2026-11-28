@@ -31,7 +31,22 @@ async function aplicarCampos(usuario, { nome, email, senha }) {
     if (typeof senha !== 'string' || senha.length < 6) return 'A senha deve ter pelo menos 6 caracteres';
     usuario.senha = await bcrypt.hash(senha, 10);
   }
+    // atendente precisa ter nome completo (é o que ele informa no login)
+  if (usuario.perfil === 'atendente' && !nomeCompleto(usuario.nome)) {
+    return 'O atendente precisa ter nome completo (nome e sobrenome)';
+  }
   return null;
 }
 
-module.exports = { PERFIS, publico, ultimoAdmin, aplicarCampos };
+// Tira acentos, espaços repetidos e maiúsculas, para comparar nomes
+const normalizar = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .trim().toLowerCase().replace(/\s+/g, ' ');
+
+// true se o nome informado é o mesmo do cadastro (ignora acentos e maiúsculas)
+const mesmoNome = (informado, cadastrado) =>
+  normalizar(informado) !== '' && normalizar(informado) === normalizar(cadastrado);
+
+// true se tem pelo menos duas palavras (nome e sobrenome)
+const nomeCompleto = nome => typeof nome === 'string' && nome.trim().split(/\s+/).length >= 2;
+
+module.exports = { PERFIS, publico, ultimoAdmin, aplicarCampos, mesmoNome, nomeCompleto };
