@@ -1,0 +1,160 @@
+@url = http://localhost:3000
+@token = COLE_O_TOKEN_AQUI
+@clienteId = ID_DO_CLIENTE
+@tecnicoId = ID_DO_TECNICO
+@pecaId = ID_DA_PECA
+@ordemId = ID_DA_ORDEM
+@usuarioId = ID_DO_USUARIO
+
+### Cadastrar usuário
+POST {{url}}/auth/v1/registrar
+Content-Type: application/json
+
+{ "nome": "Yuri Lima", "email": "yuri@email.com", "senha": "123456" }
+
+### Login
+POST {{url}}/auth/v1/login
+Content-Type: application/json
+
+{ "email": "yuri@email.com", "senha": "123456" }
+
+### Quem está logado
+GET {{url}}/auth/v1/me
+Authorization: Bearer {{token}}
+
+### Minha conta
+GET {{url}}/login/v1
+Authorization: Bearer {{token}}
+
+### Atualizar minha conta
+PUT {{url}}/login/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "Yuri Lima", "senha": "novasenha123", "senhaAtual": "123456" }
+
+### Listar clientes
+GET {{url}}/cliente/v1?pagina=1&limite=20&busca=maria
+Authorization: Bearer {{token}}
+
+### Criar cliente
+POST {{url}}/cliente/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "Maria Silva", "telefone": "(73) 99999-0000", "email": "maria@email.com", "documento": "529.982.247-25" }
+
+### Ordens do cliente
+GET {{url}}/cliente/v1/{{clienteId}}/ordens
+Authorization: Bearer {{token}}
+
+### Criar técnico
+POST {{url}}/tecnico/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "João Souza", "especialidade": "Notebooks", "telefone": "(73) 98888-1212" }
+
+### Criar peça
+POST {{url}}/peca/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "codigo": "FONTE-65", "nome": "Fonte 65 W", "custo": 70, "preco": 150, "estoque": 10, "estoqueMinimo": 2 }
+
+### Entrada no estoque
+PATCH {{url}}/peca/v1/{{pecaId}}/estoque
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "tipo": "ENTRADA", "quantidade": 5, "motivo": "Compra NF 1520" }
+
+### Movimentações da peça
+GET {{url}}/peca/v1/{{pecaId}}/movimentos
+Authorization: Bearer {{token}}
+
+### Abrir ordem
+POST {{url}}/ordem/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "cliente": "{{clienteId}}",
+  "tecnico": "{{tecnicoId}}",
+  "equipamento": "Notebook",
+  "marca": "Dell",
+  "defeito": "Não liga",
+  "prioridade": "ALTA",
+  "maoDeObra": 120,
+  "itens": [{ "peca": "{{pecaId}}", "quantidade": 1 }]
+}
+
+### Listar ordens em andamento
+GET {{url}}/ordem/v1?grupo=andamento&pagina=1&limite=20
+Authorization: Bearer {{token}}
+
+### Contagem por status
+GET {{url}}/ordem/v1/resumo
+Authorization: Bearer {{token}}
+
+### Visualizar ordem
+GET {{url}}/ordem/v1/{{ordemId}}
+Authorization: Bearer {{token}}
+
+### Buscar pelo número
+GET {{url}}/ordem/v1/ordem/1
+Authorization: Bearer {{token}}
+
+### Editar ordem
+PUT {{url}}/ordem/v1/{{ordemId}}
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "maoDeObra": 150, "desconto": 10 }
+
+### Alterar status
+PATCH {{url}}/ordem/v1/{{ordemId}}/status
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "status": "EM_ANALISE", "observacao": "Recebido na bancada" }
+
+### Salvar laudo
+PATCH {{url}}/ordem/v1/{{ordemId}}/laudo
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "diagnostico": "Fonte em curto", "solucao": "Troca da fonte" }
+
+### Concluir reparo
+PATCH {{url}}/ordem/v1/{{ordemId}}/concluir
+Authorization: Bearer {{token}}
+
+### Registrar pagamento
+POST {{url}}/ordem/v1/{{ordemId}}/pagamentos
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "valor": 100, "forma": "PIX" }
+
+### Resumo do mês
+GET {{url}}/dashboard/v1
+Authorization: Bearer {{token}}
+
+### Listar usuários
+GET {{url}}/usuario/v1
+Authorization: Bearer {{token}}
+
+### Criar usuário técnico
+POST {{url}}/usuario/v1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "João Souza", "email": "joao@email.com", "senha": "123456", "perfil": "tecnico", "tecnico": "{{tecnicoId}}" }
+
+### Promover usuário
+PUT {{url}}/usuario/v1/{{usuarioId}}
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "perfil": "admin" }

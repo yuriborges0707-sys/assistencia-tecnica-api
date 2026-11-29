@@ -1,0 +1,3983 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Assistência Técnica API",
+    "version": "2.0.0",
+    "description": "API para gestão de uma assistência técnica: ordens de serviço, clientes, técnicos, estoque de peças e pagamentos.\n\n## Precisa de login?\n| Rota | Login |\n|---|---|\n| `GET /health` | 🔓 Não |\n| `POST /auth/v1/registrar` | 🔓 Não |\n| `POST /auth/v1/login` | 🔓 Não |\n| Todas as outras (inclusive `GET /auth/v1/me`) | 🔒 Sim. Cada rota diz quais perfis podem usar. |\n\nSem login a resposta é **401**. Logado, mas com perfil sem permissão, a resposta é **403**.\n\n## Dados de demonstração\nSenha de todos os usuários: `demo123`\n\n| Usuário | Perfil | ID |\n|---|---|---|\n| `admin@demo.com` | admin | `aaaaaaaaaaaaaaaaaaaaaa01` |\n| `atendente@demo.com` | atendente | `aaaaaaaaaaaaaaaaaaaaaa02` |\n| `tecnico@demo.com` | tecnico (Carlos Mendes) | `aaaaaaaaaaaaaaaaaaaaaa03` |\n| `bruno@demo.com` | atendente (para excluir) | `aaaaaaaaaaaaaaaaaaaaaa04` |\n\n| Registro | ID |\n|---|---|\n| Técnico Carlos Mendes (ocupado na OS em reparo) | `bbbbbbbbbbbbbbbbbbbbbb01` |\n| Técnica Fernanda Lima (livre) | `bbbbbbbbbbbbbbbbbbbbbb02` |\n| Técnico Roberto Alves (para excluir) | `bbbbbbbbbbbbbbbbbbbbbb03` |\n| Cliente Maria Silva | `cccccccccccccccccccccc01` |\n| Cliente João Pereira | `cccccccccccccccccccccc02` |\n| Cliente Loja Bom Preço (para excluir) | `cccccccccccccccccccccc03` |\n| Peça Tela LCD 15.6 | `dddddddddddddddddddddd01` |\n| Peça Conector USB-C (estoque baixo) | `dddddddddddddddddddddd02` |\n| Peça Pasta térmica (para excluir) | `dddddddddddddddddddddd03` |\n| OS Notebook, em reparo, com pagamento parcial | `eeeeeeeeeeeeeeeeeeeeee01` |\n| OS Celular, concluída e paga | `eeeeeeeeeeeeeeeeeeeeee02` |\n| OS Impressora, aberta e atrasada (para excluir) | `eeeeeeeeeeeeeeeeeeeeee03` |\n| OS Tablet, entregue | `eeeeeeeeeeeeeeeeeeeeee04` |\n| OS Console, aberta | `eeeeeeeeeeeeeeeeeeeeee05` |\n| Pagamento de entrada da OS em reparo | `ffffffffffffffffffffff01` |\n\nA primeira letra repetida do ID diz o que é: **a** usuário, **b** técnico, **c** cliente, **d** peça, **e** ordem, **f** pagamento.\n\n## Perfis\n| Perfil | Acesso |\n|---|---|\n| `admin` | Todo o sistema |\n| `atendente` | Ordens, clientes, estoque e resumo |\n| `tecnico` | Apenas as próprias ordens, com laudo e andamento |\n\n## Fluxo da ordem\n| Status atual | Pode ir para |\n|---|---|\n| `ABERTA` | `EM_ANALISE`, `CANCELADA` |\n| `EM_ANALISE` | `AGUARDANDO_PECA`, `EM_REPARO`, `CANCELADA` |\n| `AGUARDANDO_PECA` | `EM_REPARO`, `CANCELADA` |\n| `EM_REPARO` | `AGUARDANDO_PECA`, `CONCLUIDA`, `CANCELADA` |\n| `CONCLUIDA` | `ENTREGUE`, `EM_REPARO` |\n| `ENTREGUE` | Fim do fluxo |\n| `CANCELADA` | `ABERTA` |\n\nRegras principais:\n- `EM_REPARO` exige um técnico atribuído.\n- `CANCELADA` exige motivo, não pode ter pagamentos e devolve as peças ao estoque.\n- `ENTREGUE` exige saldo zerado e inicia a garantia.\n- Um técnico atende uma ordem em andamento por vez.\n\n## Listagens\nUse `pagina`, `limite` (até 100) e `busca`. O total vem nos cabeçalhos `X-Total-Count` e `X-Total-Pages`.\n\n## Erros\nToda resposta de erro traz `erro`. Em validações, `campos` traz a mensagem de cada campo."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Autenticação",
+      "description": "Cadastro, login e quem está logado. 🔓 Registrar e login não precisam de login."
+    },
+    {
+      "name": "Minha conta",
+      "description": "🔒 Precisa de login (qualquer perfil). Editar ou excluir a própria conta."
+    },
+    {
+      "name": "Ordens de serviço",
+      "description": "🔒 Precisa de login. O técnico vê só as próprias ordens."
+    },
+    {
+      "name": "Clientes",
+      "description": "🔒 Precisa de login como admin ou atendente."
+    },
+    {
+      "name": "Técnicos",
+      "description": "🔒 Precisa de login. Criar, editar e remover só como admin."
+    },
+    {
+      "name": "Estoque",
+      "description": "🔒 Precisa de login. Mexer no estoque só como admin ou atendente."
+    },
+    {
+      "name": "Resumo",
+      "description": "🔒 Precisa de login como admin ou atendente."
+    },
+    {
+      "name": "Usuários",
+      "description": "🔒 Precisa de login como admin."
+    },
+    {
+      "name": "Sistema",
+      "description": "🔓 Não precisa de login."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "🔓 Verifica se a API está no ar",
+        "description": "Rota pública usada para monitoramento. **Não precisa de login.**",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API e banco disponíveis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saude"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco indisponível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saude"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/v1/registrar": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "🔓 Cria uma conta",
+        "description": "Toda conta criada aqui nasce com o perfil atendente. **Não precisa de login.**",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistroInput"
+              },
+              "example": {
+                "nome": "Paula Ramos",
+                "email": "paula@demo.com",
+                "senha": "demo123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Conta criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroResposta"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Erro429"
+          }
+        }
+      }
+    },
+    "/auth/v1/login": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "🔓 Entra no sistema",
+        "description": "Devolve um token JWT válido por 24 horas. **Não precisa de login.**\n\nNo Swagger, o token é aplicado sozinho em todas as outras rotas. Não precisa copiar nem colar.\n\nEm **Examples**, escolha com qual perfil entrar.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              },
+              "examples": {
+                "admin": {
+                  "summary": "Admin (acesso total)",
+                  "value": {
+                    "email": "admin@demo.com",
+                    "senha": "demo123"
+                  }
+                },
+                "atendente": {
+                  "summary": "Atendente",
+                  "value": {
+                    "email": "atendente@demo.com",
+                    "senha": "demo123"
+                  }
+                },
+                "tecnico": {
+                  "summary": "Técnico (vê só as próprias ordens)",
+                  "value": {
+                    "email": "tecnico@demo.com",
+                    "senha": "demo123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login realizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResposta"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Erro429"
+          }
+        }
+      }
+    },
+    "/auth/v1/me": {
+      "get": {
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Mostra quem está logado",
+        "description": "🔒 **Precisa de login.** Faça o login acima e clique em **Execute**. Quando o perfil é tecnico, traz também o técnico vinculado.\n\n**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Dados de quem está logado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                },
+                "example": {
+                  "_id": "aaaaaaaaaaaaaaaaaaaaaa01",
+                  "nome": "Admin Demo",
+                  "email": "admin@demo.com",
+                  "perfil": "admin",
+                  "tecnico": null,
+                  "ativo": true,
+                  "createdAt": "2026-11-22T14:30:00.000Z",
+                  "updatedAt": "2026-11-22T14:30:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      }
+    },
+    "/login/v1": {
+      "get": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Mostra a conta logada",
+        "description": "Mesmos dados do `GET /auth/v1/me` (esta é a rota usada pelo frontend).\n\n**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Dados da conta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Atualiza a conta logada",
+        "description": "O perfil não pode ser alterado aqui. **Perfis:** admin, atendente, tecnico.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContaAtualizar"
+              },
+              "examples": {
+                "nome": {
+                  "summary": "Trocar o nome",
+                  "value": {
+                    "nome": "Admin da Apresentação"
+                  }
+                },
+                "senha": {
+                  "summary": "Trocar a senha (precisa da senha atual)",
+                  "value": {
+                    "senha": "demo123",
+                    "senhaAtual": "demo123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conta atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Minha conta"
+        ],
+        "summary": "Exclui a conta logada",
+        "description": "⚠️ Apaga a conta que está logada e o token para de funcionar. O único administrador não pode se excluir. Para recriar as contas de demonstração, rode `npm run seed`.\n\n**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Conta excluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/usuario/v1": {
+      "get": {
+        "tags": [
+          "Usuários"
+        ],
+        "summary": "Lista usuários",
+        "description": "**Perfis:** admin.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pagina"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          },
+          {
+            "$ref": "#/components/parameters/busca"
+          },
+          {
+            "name": "perfil",
+            "in": "query",
+            "description": "Filtra por perfil",
+            "schema": {
+              "$ref": "#/components/schemas/Perfil"
+            }
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "description": "Filtra por situação",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de usuários",
+            "headers": {
+              "X-Total-Count": {
+                "$ref": "#/components/headers/TotalRegistros"
+              },
+              "X-Total-Pages": {
+                "$ref": "#/components/headers/TotalPaginas"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Usuario"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Usuários"
+        ],
+        "summary": "Cria um usuário",
+        "description": "Perfil tecnico exige um técnico vinculado. **Perfis:** admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioCriar"
+              },
+              "examples": {
+                "atendente": {
+                  "summary": "Atendente",
+                  "value": {
+                    "nome": "Rafael Costa",
+                    "email": "rafael@demo.com",
+                    "senha": "demo123",
+                    "perfil": "atendente"
+                  }
+                },
+                "tecnico": {
+                  "summary": "Técnico (vinculado a Fernanda Lima)",
+                  "value": {
+                    "nome": "Fernanda Lima",
+                    "email": "fernanda@demo.com",
+                    "senha": "demo123",
+                    "perfil": "tecnico",
+                    "tecnico": "bbbbbbbbbbbbbbbbbbbbbb02"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuário criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/usuario/v1/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID do usuário (exemplo: Ana Souza, atendente)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "aaaaaaaaaaaaaaaaaaaaaa02"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Usuários"
+        ],
+        "summary": "Busca um usuário",
+        "description": "**Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Usuários"
+        ],
+        "summary": "Atualiza um usuário",
+        "description": "O único administrador não pode ser rebaixado nem desativado. **Perfis:** admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioAtualizar"
+              },
+              "examples": {
+                "nome": {
+                  "summary": "Trocar o nome",
+                  "value": {
+                    "nome": "Ana Souza Lima"
+                  }
+                },
+                "desativar": {
+                  "summary": "Desativar a conta",
+                  "value": {
+                    "ativo": false
+                  }
+                },
+                "promover": {
+                  "summary": "Promover a admin",
+                  "value": {
+                    "perfil": "admin"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Usuário atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Usuários"
+        ],
+        "summary": "Remove um usuário",
+        "description": "O único administrador não pode ser removido. **Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Usuário removido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID do usuário (exemplo: Bruno Teste, que pode ser excluído)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "example": "aaaaaaaaaaaaaaaaaaaaaa04"
+          }
+        ]
+      }
+    },
+    "/cliente/v1": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Lista clientes",
+        "description": "Busca por nome, e-mail, telefone ou documento. **Perfis:** admin, atendente.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pagina"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          },
+          {
+            "$ref": "#/components/parameters/busca"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de clientes",
+            "headers": {
+              "X-Total-Count": {
+                "$ref": "#/components/headers/TotalRegistros"
+              },
+              "X-Total-Pages": {
+                "$ref": "#/components/headers/TotalPaginas"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Cliente"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Cadastra um cliente",
+        "description": "**Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClienteInput"
+              },
+              "examples": {
+                "simples": {
+                  "summary": "Cliente sem CPF (pode repetir)",
+                  "value": {
+                    "nome": "Pedro Santos",
+                    "telefone": "(73) 98123-4567",
+                    "email": "pedro@email.com",
+                    "endereco": "Rua da Paz, 45"
+                  }
+                },
+                "cpf": {
+                  "summary": "Cliente com CPF (só funciona uma vez)",
+                  "value": {
+                    "nome": "Lucia Andrade",
+                    "telefone": "(73) 99876-5432",
+                    "documento": "153.509.460-56"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cliente criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cliente"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/cliente/v1/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID do cliente (exemplo: Maria Silva)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "cccccccccccccccccccccc01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Busca um cliente",
+        "description": "**Perfis:** admin, atendente.",
+        "responses": {
+          "200": {
+            "description": "Cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cliente"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Atualiza um cliente",
+        "description": "Envie só o que deseja alterar. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClienteInput"
+              },
+              "example": {
+                "telefone": "(73) 98888-0000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cliente atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cliente"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Remove um cliente",
+        "description": "Cliente com ordem de serviço não pode ser removido. **Perfis:** admin, atendente.",
+        "responses": {
+          "200": {
+            "description": "Cliente removido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID do cliente (exemplo: Loja Bom Preço, sem ordens)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "example": "cccccccccccccccccccccc03"
+          }
+        ]
+      }
+    },
+    "/cliente/v1/{id}/ordens": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID do cliente (exemplo: Maria Silva)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "cccccccccccccccccccccc01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Histórico de ordens do cliente",
+        "description": "**Perfis:** admin, atendente.",
+        "responses": {
+          "200": {
+            "description": "Ordens do cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ordem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      }
+    },
+    "/tecnico/v1": {
+      "get": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Lista técnicos",
+        "description": "**Perfis:** admin, atendente, tecnico.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pagina"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          },
+          {
+            "$ref": "#/components/parameters/busca"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "description": "Filtra por situação",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de técnicos",
+            "headers": {
+              "X-Total-Count": {
+                "$ref": "#/components/headers/TotalRegistros"
+              },
+              "X-Total-Pages": {
+                "$ref": "#/components/headers/TotalPaginas"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Tecnico"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Cadastra um técnico",
+        "description": "**Perfis:** admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TecnicoInput"
+              },
+              "example": {
+                "nome": "João Souza",
+                "especialidade": "Computadores",
+                "telefone": "(73) 98555-7878"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Técnico criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tecnico"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          }
+        }
+      }
+    },
+    "/tecnico/v1/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID do técnico (exemplo: Carlos Mendes)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "bbbbbbbbbbbbbbbbbbbbbb01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Busca um técnico",
+        "description": "**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Técnico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tecnico"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Atualiza um técnico",
+        "description": "Técnico com ordem em andamento não pode ser desativado. **Perfis:** admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TecnicoInput"
+              },
+              "example": {
+                "especialidade": "Notebooks e desktops"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Técnico atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tecnico"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Remove um técnico",
+        "description": "Técnico com ordens ou usuário vinculado não pode ser removido. **Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Técnico removido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID do técnico (exemplo: Roberto Alves, sem ordens)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "example": "bbbbbbbbbbbbbbbbbbbbbb03"
+          }
+        ]
+      }
+    },
+    "/tecnico/v1/{id}/ordens": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID do técnico (exemplo: Carlos Mendes)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "bbbbbbbbbbbbbbbbbbbbbb01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Técnicos"
+        ],
+        "summary": "Histórico de ordens do técnico",
+        "description": "**Perfis:** admin, atendente.",
+        "responses": {
+          "200": {
+            "description": "Ordens do técnico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ordem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      }
+    },
+    "/peca/v1": {
+      "get": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Lista peças",
+        "description": "Busca por nome, código, categoria ou fornecedor. **Perfis:** admin, atendente, tecnico.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pagina"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          },
+          {
+            "$ref": "#/components/parameters/busca"
+          },
+          {
+            "name": "baixo",
+            "in": "query",
+            "description": "Só peças no estoque mínimo ou abaixo dele",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de peças",
+            "headers": {
+              "X-Total-Count": {
+                "$ref": "#/components/headers/TotalRegistros"
+              },
+              "X-Total-Pages": {
+                "$ref": "#/components/headers/TotalPaginas"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Peca"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Cadastra uma peça",
+        "description": "**Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PecaInput"
+              },
+              "example": {
+                "nome": "Teclado para notebook Dell",
+                "categoria": "Teclados",
+                "fornecedor": "Distribuidora Sul",
+                "custo": 60,
+                "preco": 120,
+                "estoque": 5,
+                "estoqueMinimo": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Peça criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Peca"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/peca/v1/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da peça (exemplo: Tela LCD 15.6)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "dddddddddddddddddddddd01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Busca uma peça",
+        "description": "**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Peça",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Peca"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Atualiza uma peça",
+        "description": "Não altera o saldo. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PecaAtualizar"
+              },
+              "example": {
+                "preco": 470
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Peça atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Peca"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Remove uma peça",
+        "description": "Peça usada em ordem não pode ser removida. **Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Peça removida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID da peça (exemplo: Pasta térmica, nunca usada em ordem)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "example": "dddddddddddddddddddddd03"
+          }
+        ]
+      }
+    },
+    "/peca/v1/{id}/estoque": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da peça (exemplo: Conector USB-C, com estoque baixo)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "dddddddddddddddddddddd02"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Movimenta o saldo",
+        "description": "Registra entrada, saída ou ajuste de inventário. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovimentoInput"
+              },
+              "examples": {
+                "entrada": {
+                  "summary": "Entrada (compra)",
+                  "value": {
+                    "tipo": "ENTRADA",
+                    "quantidade": 10,
+                    "motivo": "Compra do fornecedor"
+                  }
+                },
+                "saida": {
+                  "summary": "Saída",
+                  "value": {
+                    "tipo": "SAIDA",
+                    "quantidade": 1,
+                    "motivo": "Peça com defeito"
+                  }
+                },
+                "ajuste": {
+                  "summary": "Ajuste de inventário",
+                  "value": {
+                    "tipo": "AJUSTE",
+                    "quantidade": 3,
+                    "motivo": "Contagem do inventário"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saldo atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Peca"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/peca/v1/{id}/movimentos": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da peça (exemplo: Tela LCD 15.6)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "dddddddddddddddddddddd01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Estoque"
+        ],
+        "summary": "Últimas movimentações",
+        "description": "Retorna as 50 mais recentes. **Perfis:** admin, atendente.",
+        "responses": {
+          "200": {
+            "description": "Movimentações",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Movimento"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      }
+    },
+    "/ordem/v1": {
+      "get": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Lista ordens",
+        "description": "Busca por número, cliente, aparelho, marca, modelo, série ou defeito. O técnico vê apenas as próprias. **Perfis:** admin, atendente, tecnico.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pagina"
+          },
+          {
+            "$ref": "#/components/parameters/limite"
+          },
+          {
+            "$ref": "#/components/parameters/busca"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filtra por status",
+            "schema": {
+              "$ref": "#/components/schemas/Status"
+            }
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "description": "andamento ou encerradas",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "andamento",
+                "encerradas"
+              ]
+            }
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "description": "ID do cliente. Ex.: `cccccccccccccccccccccc01` (Maria Silva)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "tecnico",
+            "in": "query",
+            "description": "ID do técnico. Ex.: `bbbbbbbbbbbbbbbbbbbbbb01` (Carlos Mendes)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          },
+          {
+            "name": "prioridade",
+            "in": "query",
+            "description": "Filtra por prioridade",
+            "schema": {
+              "$ref": "#/components/schemas/Prioridade"
+            }
+          },
+          {
+            "name": "atrasadas",
+            "in": "query",
+            "description": "Só ordens com previsão vencida",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Abertas a partir de (AAAA-MM-DD)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Abertas até (AAAA-MM-DD)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de ordens",
+            "headers": {
+              "X-Total-Count": {
+                "$ref": "#/components/headers/TotalRegistros"
+              },
+              "X-Total-Pages": {
+                "$ref": "#/components/headers/TotalPaginas"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ordem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Abre uma ordem",
+        "description": "A ordem nasce como ABERTA, o total é calculado pela API e as peças saem do estoque. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrdemInput"
+              },
+              "example": {
+                "cliente": "cccccccccccccccccccccc02",
+                "equipamento": "Notebook",
+                "marca": "Lenovo",
+                "modelo": "IdeaPad 3",
+                "acessorios": "Carregador",
+                "defeito": "Teclado falhando",
+                "motivo": "Algumas teclas pararam de funcionar",
+                "prioridade": "NORMAL",
+                "previsaoEntrega": "2027-12-15",
+                "maoDeObra": 120,
+                "itens": [
+                  {
+                    "peca": "dddddddddddddddddddddd01",
+                    "quantidade": 1
+                  },
+                  {
+                    "descricao": "Limpeza interna",
+                    "quantidade": 1,
+                    "valorUnitario": 80
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ordem criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/ordem/v1/resumo": {
+      "get": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Contagem por status",
+        "description": "Respeita o escopo do usuário. **Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Contagens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumoOrdens"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          }
+        }
+      }
+    },
+    "/ordem/v1/ordem/{numero}": {
+      "parameters": [
+        {
+          "name": "numero",
+          "in": "path",
+          "required": true,
+          "description": "Número da OS (o campo `ordem` que aparece na listagem)",
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "example": 4
+        }
+      ],
+      "get": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Busca pelo número da OS",
+        "description": "**Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Ordem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      }
+    },
+    "/ordem/v1/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Notebook em reparo)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee01"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Visualiza uma ordem",
+        "description": "Retorna cliente, técnico, itens, pagamentos e histórico. **Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Ordem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Edita uma ordem",
+        "description": "Ordens entregues ou canceladas não podem ser editadas. O estoque acompanha a mudança nos itens. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrdemAtualizar"
+              },
+              "example": {
+                "prioridade": "URGENTE",
+                "observacoes": "Cliente ligou pedindo urgência"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordem atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Exclui uma ordem",
+        "description": "Só ordens abertas ou canceladas, sem pagamentos. **Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Ordem excluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mensagem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID da ordem (exemplo: Impressora, aberta e sem pagamento)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "example": "eeeeeeeeeeeeeeeeeeeeee03"
+          }
+        ]
+      }
+    },
+    "/ordem/v1/{id}/status": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Console, aberta)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee05"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Altera o status",
+        "description": "Segue o fluxo descrito no início da documentação e grava o histórico. O técnico pode mover apenas as próprias ordens, sem entregar ou cancelar. **Perfis:** admin, atendente, tecnico.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              },
+              "examples": {
+                "analise": {
+                  "summary": "Aberta → Em análise",
+                  "value": {
+                    "status": "EM_ANALISE",
+                    "observacao": "Recebido na bancada"
+                  }
+                },
+                "cancelar": {
+                  "summary": "Cancelar (exige motivo)",
+                  "value": {
+                    "status": "CANCELADA",
+                    "observacao": "Cliente desistiu do conserto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/ordem/v1/{id}/concluir": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Notebook em reparo)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee01"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Conclui o reparo",
+        "description": "Atalho para mover uma ordem EM_REPARO para CONCLUIDA. **Perfis:** admin, atendente, tecnico.",
+        "responses": {
+          "200": {
+            "description": "Ordem concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/ordem/v1/{id}/laudo": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Notebook em reparo)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee01"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Salva o laudo técnico",
+        "description": "**Perfis:** admin, atendente, tecnico.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaudoInput"
+              },
+              "example": {
+                "diagnostico": "Tela danificada pela queda. Restante do equipamento OK.",
+                "solucao": "Troca da tela LCD",
+                "observacoes": "Testado por 1 hora"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Laudo salvo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/ordem/v1/{id}/pagamentos": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Notebook em reparo, com saldo a receber)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee01"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Registra um pagamento",
+        "description": "Aceita pagamento parcial, limitado ao saldo. **Perfis:** admin, atendente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagamentoInput"
+              },
+              "example": {
+                "valor": 100,
+                "forma": "PIX",
+                "observacao": "Segunda parcela"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pagamento registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/ordem/v1/{id}/pagamentos/{pagamentoId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "ID da ordem (exemplo: Notebook em reparo)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "eeeeeeeeeeeeeeeeeeeeee01"
+        },
+        {
+          "name": "pagamentoId",
+          "in": "path",
+          "required": true,
+          "description": "ID do pagamento (exemplo: entrada de R$ 200 em PIX)",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "example": "ffffffffffffffffffffff01"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Ordens de serviço"
+        ],
+        "summary": "Estorna um pagamento",
+        "description": "Não vale para ordens já entregues. **Perfis:** admin.",
+        "responses": {
+          "200": {
+            "description": "Pagamento estornado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ordem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Erro404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Erro409"
+          }
+        }
+      }
+    },
+    "/dashboard/v1": {
+      "get": {
+        "tags": [
+          "Resumo"
+        ],
+        "summary": "Indicadores do período",
+        "description": "Sem filtro, considera o mês atual. **Perfis:** admin, atendente.",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "description": "Data inicial (AAAA-MM-DD). Vazio = início do mês",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "description": "Data final (AAAA-MM-DD). Vazio = hoje",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicadores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Erro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Erro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Erro403"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "pagina": {
+        "name": "pagina",
+        "in": "query",
+        "description": "Página",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "limite": {
+        "name": "limite",
+        "in": "query",
+        "description": "Registros por página",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "busca": {
+        "name": "busca",
+        "in": "query",
+        "description": "Texto da busca",
+        "schema": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "headers": {
+      "TotalRegistros": {
+        "description": "Total de registros encontrados",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "TotalPaginas": {
+        "description": "Total de páginas",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Erro400": {
+        "description": "Dados inválidos",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Telefone inválido. Informe DDD e número",
+              "campos": {
+                "telefone": "Telefone inválido. Informe DDD e número"
+              }
+            }
+          }
+        }
+      },
+      "Erro401": {
+        "description": "Token ausente, inválido ou expirado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Token inválido ou expirado"
+            }
+          }
+        }
+      },
+      "Erro403": {
+        "description": "Sem permissão para esta ação",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Você não tem permissão para esta ação"
+            }
+          }
+        }
+      },
+      "Erro404": {
+        "description": "Registro não encontrado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Registro não encontrado"
+            }
+          }
+        }
+      },
+      "Erro409": {
+        "description": "Conflito com uma regra de negócio",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Técnico indisponível: já está em uma ordem de serviço em andamento"
+            }
+          }
+        }
+      },
+      "Erro429": {
+        "description": "Muitas tentativas",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Erro"
+            },
+            "example": {
+              "erro": "Muitas tentativas. Aguarde alguns minutos e tente de novo."
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Erro": {
+        "type": "object",
+        "required": [
+          "erro"
+        ],
+        "properties": {
+          "erro": {
+            "type": "string",
+            "example": "Registro não encontrado"
+          },
+          "campos": {
+            "type": "object",
+            "description": "Mensagem por campo, presente nos erros de validação",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "telefone": "Telefone inválido. Informe DDD e número"
+            }
+          }
+        }
+      },
+      "Mensagem": {
+        "type": "object",
+        "properties": {
+          "mensagem": {
+            "type": "string",
+            "example": "Registro removido com sucesso"
+          }
+        }
+      },
+      "Saude": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "indisponivel"
+            ]
+          }
+        }
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ABERTA",
+          "EM_ANALISE",
+          "AGUARDANDO_PECA",
+          "EM_REPARO",
+          "CONCLUIDA",
+          "ENTREGUE",
+          "CANCELADA"
+        ],
+        "example": "ABERTA"
+      },
+      "Prioridade": {
+        "type": "string",
+        "enum": [
+          "BAIXA",
+          "NORMAL",
+          "ALTA",
+          "URGENTE"
+        ],
+        "example": "NORMAL"
+      },
+      "FormaPagamento": {
+        "type": "string",
+        "enum": [
+          "DINHEIRO",
+          "PIX",
+          "CARTAO_DEBITO",
+          "CARTAO_CREDITO",
+          "TRANSFERENCIA",
+          "BOLETO"
+        ],
+        "example": "PIX"
+      },
+      "Perfil": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "atendente",
+          "tecnico"
+        ],
+        "example": "atendente"
+      },
+      "RegistroInput": {
+        "type": "object",
+        "required": [
+          "nome",
+          "email",
+          "senha"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Ana Souza",
+            "description": "Nome e sobrenome"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ana@empresa.com"
+          },
+          "senha": {
+            "type": "string",
+            "format": "password",
+            "minLength": 6,
+            "maxLength": 72,
+            "example": "senha123"
+          }
+        }
+      },
+      "RegistroResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "nome": {
+            "type": "string",
+            "example": "Ana Souza"
+          },
+          "email": {
+            "type": "string",
+            "example": "ana@empresa.com"
+          },
+          "perfil": {
+            "$ref": "#/components/schemas/Perfil"
+          }
+        }
+      },
+      "LoginInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "senha"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ana@empresa.com"
+          },
+          "senha": {
+            "type": "string",
+            "format": "password",
+            "example": "senha123"
+          }
+        }
+      },
+      "LoginResposta": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          },
+          "usuario": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "665f1c2e8a1b2c3d4e5f6a7b"
+              },
+              "nome": {
+                "type": "string",
+                "example": "Ana Souza"
+              },
+              "perfil": {
+                "$ref": "#/components/schemas/Perfil"
+              }
+            }
+          }
+        }
+      },
+      "Usuario": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "nome": {
+            "type": "string",
+            "example": "Ana Souza"
+          },
+          "email": {
+            "type": "string",
+            "example": "ana@empresa.com"
+          },
+          "perfil": {
+            "$ref": "#/components/schemas/Perfil"
+          },
+          "tecnico": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true,
+            "description": "Técnico vinculado quando o perfil é tecnico"
+          },
+          "ativo": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      },
+      "UsuarioCriar": {
+        "type": "object",
+        "required": [
+          "nome",
+          "email",
+          "senha"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Rafael Costa"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "rafael@empresa.com"
+          },
+          "senha": {
+            "type": "string",
+            "format": "password",
+            "minLength": 6,
+            "maxLength": 72,
+            "example": "senha123"
+          },
+          "perfil": {
+            "$ref": "#/components/schemas/Perfil"
+          },
+          "tecnico": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true,
+            "description": "Obrigatório quando o perfil é tecnico"
+          }
+        }
+      },
+      "UsuarioAtualizar": {
+        "type": "object",
+        "description": "Envie só o que deseja alterar",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Rafael Costa"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "senha": {
+            "type": "string",
+            "format": "password",
+            "minLength": 6,
+            "maxLength": 72
+          },
+          "perfil": {
+            "$ref": "#/components/schemas/Perfil"
+          },
+          "tecnico": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true
+          },
+          "ativo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ContaAtualizar": {
+        "type": "object",
+        "description": "Envie só o que deseja alterar. Para trocar a senha, informe também senhaAtual.",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Ana Souza"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "senha": {
+            "type": "string",
+            "format": "password",
+            "minLength": 6,
+            "maxLength": 72
+          },
+          "senhaAtual": {
+            "type": "string",
+            "format": "password"
+          }
+        }
+      },
+      "ClienteInput": {
+        "type": "object",
+        "required": [
+          "nome",
+          "telefone"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Maria Silva"
+          },
+          "telefone": {
+            "type": "string",
+            "example": "(73) 99999-0000",
+            "description": "DDD e número"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 160,
+            "example": "maria@email.com",
+            "nullable": true,
+            "format": "email"
+          },
+          "documento": {
+            "type": "string",
+            "example": "529.982.247-25",
+            "nullable": true,
+            "description": "CPF ou CNPJ válido. É salvo só com os dígitos."
+          },
+          "endereco": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Rua das Flores, 120",
+            "nullable": true
+          },
+          "observacoes": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Prefere contato por WhatsApp",
+            "nullable": true
+          }
+        }
+      },
+      "Cliente": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ClienteInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "665f1c2e8a1b2c3d4e5f6a7b"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              }
+            }
+          }
+        ]
+      },
+      "TecnicoInput": {
+        "type": "object",
+        "required": [
+          "nome"
+        ],
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "João Souza"
+          },
+          "especialidade": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Notebooks",
+            "nullable": true
+          },
+          "telefone": {
+            "type": "string",
+            "example": "(73) 98888-1212",
+            "nullable": true
+          },
+          "ativo": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "Tecnico": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TecnicoInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "665f1c2e8a1b2c3d4e5f6a7b"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              }
+            }
+          }
+        ]
+      },
+      "PecaInput": {
+        "type": "object",
+        "required": [
+          "nome",
+          "preco"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 40,
+            "example": "TELA-13",
+            "nullable": true
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Tela iPhone 13"
+          },
+          "categoria": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Telas",
+            "nullable": true
+          },
+          "fornecedor": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Distribuidora Sul",
+            "nullable": true
+          },
+          "custo": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 300
+          },
+          "preco": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 500
+          },
+          "estoque": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 5,
+            "description": "Saldo inicial"
+          },
+          "estoqueMinimo": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 2
+          }
+        }
+      },
+      "PecaAtualizar": {
+        "type": "object",
+        "description": "Envie só o que deseja alterar. O saldo muda pela rota de movimentação.",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 40,
+            "example": "TELA-13",
+            "nullable": true
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Tela iPhone 13"
+          },
+          "categoria": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Telas",
+            "nullable": true
+          },
+          "fornecedor": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Distribuidora Sul",
+            "nullable": true
+          },
+          "custo": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 300
+          },
+          "preco": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 520
+          },
+          "estoqueMinimo": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 3
+          }
+        }
+      },
+      "Peca": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PecaInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "665f1c2e8a1b2c3d4e5f6a7b"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-22T14:30:00.000Z"
+              }
+            }
+          }
+        ]
+      },
+      "MovimentoInput": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "quantidade"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ENTRADA",
+              "SAIDA",
+              "AJUSTE"
+            ],
+            "description": "AJUSTE define o saldo final",
+            "example": "ENTRADA"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 10
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Compra NF 1520",
+            "nullable": true,
+            "description": "Obrigatório em SAIDA e AJUSTE"
+          }
+        }
+      },
+      "Movimento": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "peca": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ENTRADA",
+              "SAIDA",
+              "AJUSTE"
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 2
+          },
+          "saldo": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 3
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Uso em ordem de serviço"
+          },
+          "ordem": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "665f1c2e8a1b2c3d4e5f6a7b"
+              },
+              "ordem": {
+                "type": "integer",
+                "minimum": 1,
+                "example": 12
+              }
+            }
+          },
+          "usuarioNome": {
+            "type": "string",
+            "example": "Ana Souza"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          }
+        }
+      },
+      "ItemInput": {
+        "type": "object",
+        "required": [
+          "quantidade"
+        ],
+        "description": "Com peca, a descrição e o preço vêm do estoque. Sem peca, informe descricao e valorUnitario.",
+        "properties": {
+          "peca": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 160,
+            "example": "Limpeza interna",
+            "nullable": true
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999,
+            "example": 1
+          },
+          "valorUnitario": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 80,
+            "nullable": true
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "peca": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true
+          },
+          "descricao": {
+            "type": "string",
+            "example": "Tela iPhone 13"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          },
+          "valorUnitario": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 500
+          }
+        }
+      },
+      "PagamentoInput": {
+        "type": "object",
+        "required": [
+          "valor",
+          "forma"
+        ],
+        "properties": {
+          "valor": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0.01,
+            "example": 300
+          },
+          "forma": {
+            "$ref": "#/components/schemas/FormaPagamento"
+          },
+          "observacao": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Entrada",
+            "nullable": true
+          }
+        }
+      },
+      "Pagamento": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "valor": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 300
+          },
+          "forma": {
+            "$ref": "#/components/schemas/FormaPagamento"
+          },
+          "data": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "observacao": {
+            "type": "string",
+            "example": "Entrada"
+          },
+          "usuarioNome": {
+            "type": "string",
+            "example": "Ana Souza"
+          }
+        }
+      },
+      "Historico": {
+        "type": "object",
+        "properties": {
+          "de": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "para": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "observacao": {
+            "type": "string",
+            "example": "Recebido na bancada"
+          },
+          "usuarioNome": {
+            "type": "string",
+            "example": "Ana Souza"
+          },
+          "data": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          }
+        }
+      },
+      "OrdemInput": {
+        "type": "object",
+        "required": [
+          "cliente",
+          "equipamento",
+          "defeito"
+        ],
+        "properties": {
+          "cliente": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "tecnico": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true
+          },
+          "equipamento": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Notebook"
+          },
+          "marca": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Dell",
+            "nullable": true
+          },
+          "modelo": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Inspiron 15",
+            "nullable": true
+          },
+          "numeroSerie": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "7XK29L2",
+            "nullable": true
+          },
+          "acessorios": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Carregador",
+            "nullable": true
+          },
+          "condicao": {
+            "type": "string",
+            "maxLength": 300,
+            "example": "Riscos na tampa",
+            "nullable": true
+          },
+          "defeito": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Não liga"
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Parou de ligar depois de uma queda de energia",
+            "nullable": true,
+            "description": "Relato do cliente"
+          },
+          "observacoes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Cliente autorizou até R$ 500",
+            "nullable": true
+          },
+          "prioridade": {
+            "$ref": "#/components/schemas/Prioridade"
+          },
+          "previsaoEntrega": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-15",
+            "nullable": true
+          },
+          "garantiaDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 730,
+            "default": 90
+          },
+          "maoDeObra": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 120
+          },
+          "desconto": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 0
+          },
+          "itens": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ItemInput"
+            }
+          }
+        }
+      },
+      "OrdemAtualizar": {
+        "type": "object",
+        "description": "Envie só o que deseja alterar. O status muda pela rota própria.",
+        "properties": {
+          "cliente": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "tecnico": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b",
+            "nullable": true
+          },
+          "equipamento": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Notebook"
+          },
+          "marca": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Dell",
+            "nullable": true
+          },
+          "modelo": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Inspiron 15",
+            "nullable": true
+          },
+          "numeroSerie": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "7XK29L2",
+            "nullable": true
+          },
+          "acessorios": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Carregador",
+            "nullable": true
+          },
+          "condicao": {
+            "type": "string",
+            "maxLength": 300,
+            "example": "Riscos na tampa",
+            "nullable": true
+          },
+          "defeito": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Não liga"
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Parou de ligar",
+            "nullable": true
+          },
+          "observacoes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Cliente autorizou até R$ 500",
+            "nullable": true
+          },
+          "prioridade": {
+            "$ref": "#/components/schemas/Prioridade"
+          },
+          "previsaoEntrega": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-15",
+            "nullable": true
+          },
+          "garantiaDias": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 730
+          },
+          "maoDeObra": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 150
+          },
+          "desconto": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 10
+          },
+          "itens": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ItemInput"
+            }
+          }
+        }
+      },
+      "Ordem": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "ordem": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 12,
+            "description": "Número sequencial da OS"
+          },
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente"
+          },
+          "tecnico": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Tecnico"
+              }
+            ],
+            "nullable": true
+          },
+          "equipamento": {
+            "type": "string",
+            "example": "Notebook"
+          },
+          "marca": {
+            "type": "string",
+            "example": "Dell"
+          },
+          "modelo": {
+            "type": "string",
+            "example": "Inspiron 15"
+          },
+          "numeroSerie": {
+            "type": "string",
+            "example": "7XK29L2"
+          },
+          "acessorios": {
+            "type": "string",
+            "example": "Carregador"
+          },
+          "condicao": {
+            "type": "string",
+            "example": "Riscos na tampa"
+          },
+          "defeito": {
+            "type": "string",
+            "example": "Não liga"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Parou de ligar depois de uma queda de energia"
+          },
+          "diagnostico": {
+            "type": "string",
+            "example": "Fonte interna em curto"
+          },
+          "solucao": {
+            "type": "string",
+            "example": "Troca da fonte"
+          },
+          "observacoes": {
+            "type": "string",
+            "example": "Cliente autorizou até R$ 500"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "prioridade": {
+            "$ref": "#/components/schemas/Prioridade"
+          },
+          "previsaoEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z",
+            "nullable": true
+          },
+          "garantiaDias": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 90
+          },
+          "garantiaAte": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z",
+            "nullable": true,
+            "readOnly": true
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "maoDeObra": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 120
+          },
+          "desconto": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 0
+          },
+          "totalItens": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 500,
+            "readOnly": true
+          },
+          "valor": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 620,
+            "description": "Mão de obra + itens - desconto",
+            "readOnly": true
+          },
+          "valorPago": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 300,
+            "readOnly": true
+          },
+          "saldo": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 320,
+            "readOnly": true
+          },
+          "situacaoPagamento": {
+            "type": "string",
+            "enum": [
+              "SEM_VALOR",
+              "PENDENTE",
+              "PARCIAL",
+              "PAGO"
+            ],
+            "readOnly": true
+          },
+          "atrasada": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "pagamentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pagamento"
+            }
+          },
+          "historico": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Historico"
+            }
+          },
+          "dataConclusao": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z",
+            "nullable": true
+          },
+          "dataEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z",
+            "nullable": true
+          },
+          "dataCancelamento": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z",
+            "nullable": true
+          }
+        }
+      },
+      "StatusInput": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "observacao": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Aguardando aprovação do cliente",
+            "nullable": true,
+            "description": "Obrigatória ao cancelar"
+          }
+        }
+      },
+      "LaudoInput": {
+        "type": "object",
+        "properties": {
+          "diagnostico": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Fonte interna em curto",
+            "nullable": true
+          },
+          "solucao": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Troca da fonte",
+            "nullable": true
+          },
+          "observacoes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Testado por 2 horas",
+            "nullable": true
+          }
+        }
+      },
+      "ResumoOrdens": {
+        "type": "object",
+        "properties": {
+          "porStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "example": {
+              "ABERTA": 3,
+              "EM_ANALISE": 1,
+              "AGUARDANDO_PECA": 2,
+              "EM_REPARO": 1,
+              "CONCLUIDA": 4,
+              "ENTREGUE": 20,
+              "CANCELADA": 1
+            }
+          },
+          "andamento": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 7
+          },
+          "encerradas": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 25
+          }
+        }
+      },
+      "Dashboard": {
+        "type": "object",
+        "properties": {
+          "periodo": {
+            "type": "object",
+            "properties": {
+              "de": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-12-15"
+              },
+              "ate": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-12-15"
+              }
+            }
+          },
+          "ordens": {
+            "type": "object",
+            "properties": {
+              "porStatus": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "emAndamento": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 7
+              },
+              "prontasParaEntrega": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 4
+              },
+              "atrasadas": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 2
+              },
+              "abertasNoPeriodo": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 12
+              },
+              "concluidasNoPeriodo": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 9
+              }
+            }
+          },
+          "financeiro": {
+            "type": "object",
+            "properties": {
+              "recebido": {
+                "type": "number",
+                "format": "double",
+                "minimum": 0,
+                "example": 4820.5
+              },
+              "pagamentos": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 14
+              },
+              "ticketMedio": {
+                "type": "number",
+                "format": "double",
+                "minimum": 0,
+                "example": 344.32
+              },
+              "aReceber": {
+                "type": "number",
+                "format": "double",
+                "minimum": 0,
+                "example": 1250
+              },
+              "ordensComSaldo": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5
+              },
+              "porForma": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "forma": {
+                      "$ref": "#/components/schemas/FormaPagamento"
+                    },
+                    "total": {
+                      "type": "number",
+                      "format": "double",
+                      "minimum": 0,
+                      "example": 2100
+                    },
+                    "quantidade": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "example": 6
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "tecnicos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{24}$",
+                  "example": "665f1c2e8a1b2c3d4e5f6a7b"
+                },
+                "nome": {
+                  "type": "string",
+                  "example": "João Souza"
+                },
+                "concluidas": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "example": 5
+                },
+                "valor": {
+                  "type": "number",
+                  "format": "double",
+                  "minimum": 0,
+                  "example": 1800
+                }
+              }
+            }
+          },
+          "atrasadas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ordem"
+            }
+          },
+          "pecasBaixas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Peca"
+            }
+          }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "example": "665f1c2e8a1b2c3d4e5f6a7b"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T14:30:00.000Z"
+          },
+          "nome": {
+            "type": "string",
+            "example": "Ana Souza"
+          },
+          "email": {
+            "type": "string",
+            "example": "ana@empresa.com"
+          },
+          "perfil": {
+            "$ref": "#/components/schemas/Perfil"
+          },
+          "tecnico": {
+            "type": "object",
+            "nullable": true,
+            "description": "Técnico vinculado quando o perfil é tecnico",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{24}$",
+                "example": "bbbbbbbbbbbbbbbbbbbbbb01"
+              },
+              "nome": {
+                "type": "string",
+                "example": "Carlos Mendes"
+              },
+              "especialidade": {
+                "type": "string",
+                "example": "Notebooks"
+              }
+            }
+          },
+          "ativo": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      }
+    }
+  }
+}

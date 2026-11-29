@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1c1f21">
+  <title>Painel | Assistência Técnica</title>
+  <link rel="preload" href="fonts/DSEG7Classic-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"
+        integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+  <header class="chassi">
+    <nav class="navbar navbar-expand-xl" data-bs-theme="dark" aria-label="Principal">
+      <div class="container-xxl">
+        <span class="navbar-brand marca"><span class="led" data-led="CONCLUIDA"></span>Assistência Técnica</span>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <div class="collapse navbar-collapse" id="menu">
+          <ul class="navbar-nav me-auto" id="abas"></ul>
+          <div class="usuario">
+            <span class="usuario-dados" id="usuario-logado"></span>
+            <button class="btn btn-chassi" id="sair" type="button"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container-xxl chassi-topo">
+      <a class="voltar nao-imprimir" id="voltar" href="#ordens" hidden><i class="bi bi-arrow-left" aria-hidden="true"></i><span id="voltar-texto">Voltar</span></a>
+      <div class="topo-linha">
+        <h1 id="titulo"></h1>
+        <div class="topo-selos" id="topo-selos"></div>
+        <div class="chave" id="chave-lado" role="group" aria-label="Situação das ordens" hidden>
+          <button type="button" data-lado="andamento" aria-pressed="true">Em andamento</button>
+          <button type="button" data-lado="encerradas" aria-pressed="false">Encerradas</button>
+        </div>
+        <div class="topo-acoes nao-imprimir" id="topo-acoes" hidden></div>
+        <button class="btn btn-acao ms-auto" id="novo" type="button" hidden><i class="bi bi-plus-lg" aria-hidden="true"></i><span id="novo-texto"></span></button>
+      </div>
+      <div class="canais nao-imprimir" id="canais" role="group" aria-label="Filtrar" hidden></div>
+      <ol class="trilha nao-imprimir" id="trilha" aria-label="Andamento da ordem" hidden></ol>
+    </div>
+  </header>
+
+  <main class="container-xxl area">
+    <section id="tela-lista" hidden>
+      <div class="quadro">
+        <div class="quadro-topo">
+          <p class="resumo" id="resumo" aria-live="polite"></p>
+          <form id="filtros" class="busca" role="search" novalidate>
+            <label class="visually-hidden" for="busca-texto">Buscar</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+              <input class="form-control" id="busca-texto" type="search" maxlength="100">
+              <button class="btn btn-tecla" type="submit">Buscar</button>
+            </div>
+            <button class="btn btn-tecla" id="limpar-busca" type="button" hidden>Limpar</button>
+          </form>
+        </div>
+        <div class="tabela-area">
+          <table class="table tabela align-middle mb-0">
+            <thead><tr id="cabecalho"></tr></thead>
+            <tbody id="linhas"></tbody>
+          </table>
+        </div>
+        <nav class="paginacao" id="paginacao" aria-label="Paginação" hidden>
+          <span id="paginacao-texto"></span>
+          <div class="paginacao-botoes">
+            <button class="btn btn-tecla btn-pequeno" id="pagina-anterior" type="button"><i class="bi bi-chevron-left" aria-hidden="true"></i>Anterior</button>
+            <button class="btn btn-tecla btn-pequeno" id="pagina-proxima" type="button">Próxima<i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </nav>
+      </div>
+    </section>
+
+    <section id="tela-detalhe" hidden></section>
+
+    <section id="tela-conta" class="conta" hidden>
+      <div class="quadro">
+        <form id="form-conta" class="conta-form" novalidate>
+          <div id="conta-alerta" class="alert alerta-erro" role="alert" hidden></div>
+
+          <h2>Dados de acesso</h2>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="conta-nome">Nome completo</label>
+              <input class="form-control" id="conta-nome" name="nome" type="text" autocomplete="name" maxlength="120">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="conta-email">E-mail</label>
+              <input class="form-control" id="conta-email" name="email" type="email" autocomplete="username" maxlength="160">
+            </div>
+          </div>
+
+          <h2>Alterar senha</h2>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="conta-senha-atual">Senha atual</label>
+              <input class="form-control" id="conta-senha-atual" name="senhaAtual" type="password" autocomplete="current-password" maxlength="72">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="conta-senha">Nova senha</label>
+              <input class="form-control" id="conta-senha" name="senha" type="password" autocomplete="new-password" maxlength="72">
+              <div class="form-text">Deixe em branco para manter a atual.</div>
+            </div>
+          </div>
+
+          <div class="conta-salvar">
+            <button class="btn btn-acao" type="submit">Salvar alterações</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="conta-perigo">
+        <div>
+          <strong>Excluir conta</strong>
+          <p>Você perde o acesso ao sistema, e essa ação não pode ser desfeita.</p>
+        </div>
+        <button class="btn btn-perigo-claro" id="excluir-conta" type="button">Excluir minha conta</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="offcanvas offcanvas-end gaveta" id="modal-registro" tabindex="-1" aria-labelledby="modal-titulo">
+    <form class="gaveta-form" id="form-registro" novalidate>
+      <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="modal-titulo"></h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
+      </div>
+      <div class="offcanvas-body">
+        <div id="modal-alerta" class="alert alerta-erro" role="alert" hidden></div>
+        <div class="row g-3" id="modal-campos"></div>
+        <div id="modal-extra"></div>
+      </div>
+      <div class="gaveta-rodape">
+        <button type="button" class="btn btn-tecla" data-bs-dismiss="offcanvas">Cancelar</button>
+        <button type="submit" class="btn btn-acao" id="modal-salvar">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal fade" id="modal-confirmar" tabindex="-1" aria-labelledby="confirmar-titulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm-largo">
+      <div class="modal-content">
+        <div class="modal-body">
+          <h2 class="confirmar-titulo" id="confirmar-titulo"></h2>
+          <p class="confirmar-texto" id="confirmar-texto"></p>
+          <div class="mb-3" id="confirmar-campo" hidden>
+            <label class="form-label" for="confirmar-observacao" id="confirmar-rotulo"></label>
+            <textarea class="form-control" id="confirmar-observacao" rows="2" maxlength="500"></textarea>
+          </div>
+          <div class="confirmar-botoes">
+            <button type="button" class="btn btn-tecla" data-bs-dismiss="modal">Voltar</button>
+            <button type="button" class="btn btn-acao" id="confirmar-ok"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast aviso" id="aviso" role="status" aria-live="polite" aria-atomic="true">
+      <div class="aviso-corpo">
+        <span class="led" id="aviso-led"></span>
+        <span id="aviso-texto"></span>
+        <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="toast" aria-label="Fechar"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"
+          integrity="sha384-jLwhcmGu/RL8PSTUEl/559f8QVLL4QqM+HBvoZlt4F7XCdsdoDGAwW4nPFfoM7lU" crossorigin="anonymous"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/validacao.js"></script>
+  <script src="js/comum.js"></script>
+  <script src="js/formulario.js"></script>
+  <script src="js/recursos.js"></script>
+  <script src="js/listas.js"></script>
+  <script src="js/ordem.js"></script>
+  <script src="js/fichas.js"></script>
+  <script src="js/resumo.js"></script>
+  <script src="js/conta.js"></script>
+  <script src="js/painel.js"></script>
+</body>
+</html>
