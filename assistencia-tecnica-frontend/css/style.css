@@ -2088,3 +2088,20 @@ a.num-ordem:hover {
     transform: none;
   }
 }
+
+/* Correcao do letreiro no computador */
+@media (min-width: 768px) {
+  .letreiro-linha {
+    font-size: min(2.35rem, 10cqi);
+    white-space: nowrap;
+  }
+
+  .letreiro-texto {
+    width: max-content;
+    white-space: nowrap;
+  }
+
+  .letreiro-fundo {
+    white-space: nowrap;
+  }
+}
