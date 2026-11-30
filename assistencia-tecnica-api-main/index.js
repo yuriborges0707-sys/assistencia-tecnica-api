@@ -4,6 +4,20 @@ const helmet = require('helmet');
 const mongoose = require('mongoose');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDoc = require('./openapi.json');
+const { EM_ANDAMENTO } = require('./utils/disponibilidade');
+const Cliente = require('./models/Cliente');
+const Tecnico = require('./models/Tecnico');
+const OrdemServico = require('./models/OrdemServico');
+
+OrdemServico.exists({
+  cliente: id,
+  status: { $in: EM_ANDAMENTO }
+})
+OrdemServico.exists({
+  tecnico: id,
+  status: { $in: EM_ANDAMENTO }
+})
+
 swaggerDoc.servers = [
   {
     url: 'https://assistencia-tecnica-api-7ky4.onrender.com',
