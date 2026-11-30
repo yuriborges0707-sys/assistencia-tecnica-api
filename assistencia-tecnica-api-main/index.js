@@ -4,6 +4,12 @@ const helmet = require('helmet');
 const mongoose = require('mongoose');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDoc = require('./openapi.json');
+swaggerDoc.servers = [
+  {
+    url: 'https://assistencia-tecnica-api-7ky4.onrender.com',
+    description: 'Servidor de produção'
+  }
+];
 
 const { autenticar, permitir } = require('./middleware/auth');
 const { rotaNaoEncontrada, tratarErros } = require('./middleware/erros');
