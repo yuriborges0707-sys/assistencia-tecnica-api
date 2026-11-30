@@ -1,3 +1,5 @@
+const dns = require('dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);   // usa DNS público só para esta aplicação
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
