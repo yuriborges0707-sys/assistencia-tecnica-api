@@ -36,6 +36,7 @@ app.set('json spaces', 2);
 
 app.use(cors({
   origin: CORS_ORIGIN.split(',').map(origem => origem.trim()),
+  credentials: true,
   exposedHeaders: ['X-Total-Count', 'X-Total-Pages']
 }));
 
