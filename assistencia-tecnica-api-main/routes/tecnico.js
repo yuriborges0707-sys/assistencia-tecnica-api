@@ -39,11 +39,20 @@ router.use(crud({
       throw new ErroApi(409, mensagem, { ativo: mensagem });
     }
   },
-  async emUso(id) {
-    if (await OrdemServico.exists({ tecnico: id })) return 'Este técnico possui ordens de serviço';
-    if (await Usuario.exists({ tecnico: id })) return 'Este técnico está vinculado a um usuário';
-    return null;
+ async emUso(id) {
+  if (await OrdemServico.exists({
+    tecnico: id,
+    status: { $in: EM_ANDAMENTO }
+  })) {
+    return 'Este técnico possui ordens de serviço em andamento';
   }
+
+  if (await Usuario.exists({ tecnico: id })) {
+    return 'Este técnico está vinculado a um usuário';
+  }
+
+  return null;
+}
 }));
 
 module.exports = router;

@@ -8,6 +8,7 @@ const { naoEncontrado } = require('../utils/erros');
 const { escaparRegex } = require('../utils/listagem');
 const { soDigitos } = require('../utils/documento');
 const rota = require('../utils/rota');
+const { EM_ANDAMENTO } = require('../utils/constantes');
 
 const router = express.Router();
 router.param('id', validarId);
@@ -30,7 +31,10 @@ router.use(crud({
   Model: Cliente,
   esquemas: { lista: esquemas.listaClientes, criar: esquemas.cliente, atualizar: esquemas.atualizarCliente },
   filtro: filtroCliente,
-  emUso: async id => (await OrdemServico.exists({ cliente: id })) && 'Este cliente possui ordens de serviço'
-}));
+emUso: async id => (await OrdemServico.exists({
+  cliente: id,
+  status: { $in: EM_ANDAMENTO }
+})) && 'Este cliente possui ordens de serviço em andamento'
+ })); 
 
 module.exports = router;
